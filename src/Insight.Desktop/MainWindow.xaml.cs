@@ -1,24 +1,400 @@
-﻿using System.Text;
+﻿using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
 using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
+using Insight.Desktop.Models;
+using Insight.Desktop.Services;
+using Insight.Desktop.Views;
 
-namespace Insight.Desktop
+namespace Insight.Desktop;
+
+public partial class MainWindow : Window
 {
-    /// <summary>
-    /// Interaction logic for MainWindow.xaml
-    /// </summary>
-    public partial class MainWindow : Window
+    private readonly SettingsService _settingsService = new();
+    private readonly ObservableCollection<Conversation> _conversations = new();
+    private readonly Dictionary<string, CancellationTokenSource> _activeDownloads = new();
+    private readonly Dictionary<string, Task> _downloadTasks = new();
+
+    private AppSettings _settings;
+    private ConversationStore _store;
+    private YtDlpService? _ytDlp;
+    private Conversation? _selectedConversation;
+
+    public MainWindow()
     {
-        public MainWindow()
+        InitializeComponent();
+
+        _settings = _settingsService.Load();
+        _store = new ConversationStore(_settings.DataDirectory);
+        ConversationsList.ItemsSource = _conversations;
+
+        try
         {
-            InitializeComponent();
+            _ytDlp = new YtDlpService();
         }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Не удалось найти yt-dlp.exe: {ex.Message}", "Insight",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+
+        LoadConversations();
+        ShowWelcome();
+    }
+
+    private void LoadConversations()
+    {
+        _conversations.Clear();
+        foreach (var conversation in _store.LoadAll())
+            _conversations.Add(conversation);
+    }
+
+    private void ShowWelcome()
+    {
+        _selectedConversation = null;
+        ConversationsList.SelectedItem = null;
+        DetailPanel.DataContext = null;
+        DetailPanel.Visibility = Visibility.Collapsed;
+        AddPanel.Visibility = Visibility.Collapsed;
+        WelcomePanel.Visibility = Visibility.Visible;
+    }
+
+    // ---------- Добавление беседы ----------
+
+    private void AddConversation_Click(object sender, RoutedEventArgs e)
+    {
+        _selectedConversation = null;
+        ConversationsList.SelectedItem = null;
+        DetailPanel.DataContext = null;
+        DetailPanel.Visibility = Visibility.Collapsed;
+        WelcomePanel.Visibility = Visibility.Collapsed;
+        AddPanel.Visibility = Visibility.Visible;
+
+        UrlTextBox.Text = string.Empty;
+        AddErrorText.Visibility = Visibility.Collapsed;
+        UrlTextBox.Focus();
+    }
+
+    private void CancelAdd_Click(object sender, RoutedEventArgs e)
+    {
+        ShowWelcome();
+    }
+
+    private void UrlTextBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            Continue_Click(sender, e);
+        }
+    }
+
+    private async void Continue_Click(object sender, RoutedEventArgs e)
+    {
+        var url = UrlTextBox.Text.Trim();
+        if (!IsValidUrl(url))
+        {
+            AddErrorText.Text = "Введите корректную ссылку, начинающуюся с http:// или https://";
+            AddErrorText.Visibility = Visibility.Visible;
+            return;
+        }
+
+        if (_ytDlp == null)
+        {
+            AddErrorText.Text = "yt-dlp.exe не найден.";
+            AddErrorText.Visibility = Visibility.Visible;
+            return;
+        }
+
+        AddErrorText.Visibility = Visibility.Collapsed;
+
+        var conversation = _store.Create(url);
+        _conversations.Insert(0, conversation);
+
+        AddPanel.Visibility = Visibility.Collapsed;
+        WelcomePanel.Visibility = Visibility.Collapsed;
+        DetailPanel.Visibility = Visibility.Visible;
+        DetailPanel.DataContext = conversation;
+        ConversationsList.SelectedItem = conversation;
+        _selectedConversation = conversation;
+
+        var task = StartDownloadAsync(conversation);
+        _downloadTasks[conversation.Id] = task;
+        try
+        {
+            await task;
+        }
+        finally
+        {
+            _downloadTasks.Remove(conversation.Id);
+        }
+    }
+
+    private static bool IsValidUrl(string url)
+    {
+        return !string.IsNullOrWhiteSpace(url)
+            && Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+    }
+
+    // ---------- Скачивание ----------
+
+    private async Task StartDownloadAsync(Conversation conversation)
+    {
+        if (_ytDlp == null)
+            return;
+
+        var cts = new CancellationTokenSource();
+        _activeDownloads[conversation.Id] = cts;
+
+        conversation.Status = ConversationStatus.Downloading;
+        conversation.Progress = 2;
+        conversation.StatusMessage = "Получение информации о видео...";
+        conversation.ErrorMessage = null;
+        conversation.LogText = string.Empty;
+        conversation.AudioFileName = null;
+        conversation.NotifyAudioStateChanged();
+        SaveConversation(conversation);
+
+        var progress = new Progress<DownloadProgress>(p =>
+        {
+            if (p.Percent >= 0)
+                conversation.Progress = p.Percent;
+            if (!string.IsNullOrEmpty(p.Message))
+                conversation.StatusMessage = p.Message;
+            if (p.LogLine != null)
+                conversation.AppendLog(p.LogLine);
+        });
+
+        try
+        {
+            var title = await _ytDlp.GetTitleAsync(conversation.Url, _settings, cts.Token);
+            if (!string.IsNullOrWhiteSpace(title))
+            {
+                conversation.Title = title;
+                SaveConversation(conversation);
+            }
+
+            conversation.StatusMessage = "Скачивание аудио...";
+            var audioPath = await _ytDlp.DownloadAudioAsync(
+                conversation.Url,
+                conversation.ConversationDirectory,
+                _settings,
+                progress,
+                cts.Token);
+
+            conversation.AudioFileName = Path.GetFileName(audioPath);
+            conversation.Progress = 100;
+            conversation.Status = ConversationStatus.Downloaded;
+            conversation.StatusMessage = "Аудио скачано. Следующий этап — транскрибация (будет добавлен позже).";
+            conversation.NotifyAudioStateChanged();
+            SaveConversation(conversation);
+        }
+        catch (OperationCanceledException)
+        {
+            conversation.Status = ConversationStatus.Error;
+            conversation.StatusMessage = "Загрузка отменена";
+            conversation.ErrorMessage = conversation.StatusMessage;
+            conversation.AppendLog("Загрузка отменена пользователем.");
+            SaveConversation(conversation);
+        }
+        catch (Exception ex)
+        {
+            conversation.Status = ConversationStatus.Error;
+            conversation.Progress = 0;
+            conversation.ErrorMessage = ex.Message;
+            conversation.StatusMessage = "Не удалось скачать аудио";
+            conversation.AppendLog("ОШИБКА: " + ex.Message);
+            SaveConversation(conversation);
+        }
+        finally
+        {
+            _activeDownloads.Remove(conversation.Id);
+            cts.Dispose();
+        }
+    }
+
+    private void SaveConversation(Conversation conversation)
+    {
+        try
+        {
+            _store.Save(conversation);
+        }
+        catch (Exception ex)
+        {
+            conversation.AppendLog("Ошибка сохранения: " + ex.Message);
+        }
+    }
+
+    // ---------- Выбор беседы и действия ----------
+
+    private void ConversationsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ConversationsList.SelectedItem is not Conversation conversation)
+            return;
+
+        _selectedConversation = conversation;
+        conversation.NotifyAudioStateChanged();
+
+        AddPanel.Visibility = Visibility.Collapsed;
+        WelcomePanel.Visibility = Visibility.Collapsed;
+        DetailPanel.Visibility = Visibility.Visible;
+        DetailPanel.DataContext = conversation;
+    }
+
+    private void OpenAudio_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedConversation == null || !_selectedConversation.HasAudio)
+            return;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = _selectedConversation.AudioPathDisplay,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Не удалось открыть файл: {ex.Message}", "Insight",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void OpenFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedConversation == null)
+            return;
+
+        var dir = _selectedConversation.ConversationDirectory;
+        if (!Directory.Exists(dir))
+        {
+            MessageBox.Show(this, "Каталог беседы не найден.", "Insight",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                ArgumentList = { dir },
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Не удалось открыть папку: {ex.Message}", "Insight",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void DeleteConversation_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedConversation == null)
+            return;
+
+        var conversation = _selectedConversation;
+        var answer = MessageBox.Show(this,
+            $"Удалить беседу «{conversation.Title}» вместе со скачанными файлами?",
+            "Insight",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (answer != MessageBoxResult.Yes)
+            return;
+
+        if (_activeDownloads.TryGetValue(conversation.Id, out var cts))
+        {
+            try { cts.Cancel(); } catch { /* ignore */ }
+        }
+
+        // Дожидаемся остановки загрузки, чтобы она не пересоздала удалённую папку
+        if (_downloadTasks.TryGetValue(conversation.Id, out var downloadTask))
+        {
+            try { await downloadTask; } catch { /* ошибка уже обработана */ }
+        }
+
+        try
+        {
+            _store.Delete(conversation);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Не удалось удалить беседу: {ex.Message}", "Insight",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        _conversations.Remove(conversation);
+        ShowWelcome();
+    }
+
+    // ---------- Настройки ----------
+
+    private void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new SettingsWindow(_settings) { Owner = this };
+        if (window.ShowDialog() != true)
+            return;
+
+        ApplySettings(window.Settings);
+    }
+
+    private void ApplySettings(AppSettings newSettings)
+    {
+        try
+        {
+            newSettings.DataDirectory = Path.GetFullPath(newSettings.DataDirectory);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Некорректный путь каталога данных: {ex.Message}", "Insight",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var oldDirectory = Path.GetFullPath(_settings.DataDirectory);
+        if (!string.Equals(oldDirectory, newSettings.DataDirectory, StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                DataMigration.MoveData(oldDirectory, newSettings.DataDirectory);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, $"Не удалось перенести данные в новый каталог: {ex.Message}", "Insight",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+        }
+
+        _settings = newSettings;
+        try
+        {
+            _settingsService.Save(_settings);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Не удалось сохранить настройки: {ex.Message}", "Insight",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+
+        _store = new ConversationStore(_settings.DataDirectory);
+        LoadConversations();
+        ShowWelcome();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        foreach (var cts in _activeDownloads.Values)
+        {
+            try { cts.Cancel(); } catch { /* ignore */ }
+        }
+        base.OnClosed(e);
     }
 }
