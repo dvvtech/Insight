@@ -16,7 +16,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<Conversation> _conversations = new();
     private readonly Dictionary<string, CancellationTokenSource> _activeDownloads = new();
     private readonly Dictionary<string, Task> _downloadTasks = new();
-    private readonly OpenAiTranscriptionService _transcriptionService = new();
+    private readonly WhisperTranscriptionService _transcriptionService = new();
 
     private AppSettings _settings;
     private ConversationStore _store;
@@ -227,7 +227,7 @@ public partial class MainWindow : Window
         conversation.Progress = 3;
         conversation.StatusMessage = "Подготовка к транскрибации...";
         conversation.ErrorMessage = null;
-        conversation.AppendLog("--- Транскрибация (OpenAI) ---");
+        conversation.AppendLog("--- Транскрибация (Whisper, локально) ---");
         SaveConversation(conversation);
 
         var status = new Progress<string>(s =>

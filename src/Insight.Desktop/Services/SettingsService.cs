@@ -48,8 +48,8 @@ public sealed class SettingsService
 
         if (string.IsNullOrWhiteSpace(settings.DataDirectory))
             settings.DataDirectory = AppSettings.DefaultDataDirectory;
-        if (string.IsNullOrWhiteSpace(settings.OpenAiTranscriptionModel))
-            settings.OpenAiTranscriptionModel = "whisper-1";
+        if (string.IsNullOrWhiteSpace(settings.WhisperModel))
+            settings.WhisperModel = "small";
         if (string.IsNullOrWhiteSpace(settings.OpenAiChatModel))
             settings.OpenAiChatModel = "gpt-4o";
 

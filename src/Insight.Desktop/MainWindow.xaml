@@ -242,7 +242,7 @@
                             Click="OpenFolder_Click"
                             Style="{StaticResource SecondaryButton}"
                             Margin="0,0,8,0"/>
-                    <Button Content="Транскрибировать (OpenAI)"
+                    <Button Content="Транскрибировать (Whisper)"
                             Click="Transcribe_Click"
                             IsEnabled="{Binding HasAudio}"
                             Style="{StaticResource SecondaryButton}"

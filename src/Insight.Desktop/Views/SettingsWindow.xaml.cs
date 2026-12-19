@@ -19,6 +19,8 @@ public partial class SettingsWindow : Window
         else
             ThemeDarkRadio.IsChecked = true;
 
+        SelectWhisperModel(WhisperModelCatalog.Get(Settings.WhisperModel).Id);
+
         UseProxyCheckBox.IsChecked = Settings.UseProxy;
         ProxyUrlTextBox.Text = Settings.ProxyUrl;
         ProxyLoginTextBox.Text = Settings.ProxyLogin;
@@ -26,13 +28,30 @@ public partial class SettingsWindow : Window
         CookiesFileTextBox.Text = Settings.CookiesFile;
 
         OpenAiApiKeyPasswordBox.Password = Settings.OpenAiApiKey;
-        TranscriptionModelTextBox.Text = Settings.OpenAiTranscriptionModel;
         ChatModelTextBox.Text = Settings.OpenAiChatModel;
 
         UpdateProxyFieldsEnabled();
     }
 
     public AppSettings Settings { get; private set; }
+
+    private void SelectWhisperModel(string modelId)
+    {
+        WhisperTinyRadio.IsChecked = modelId == "tiny";
+        WhisperBaseRadio.IsChecked = modelId == "base";
+        WhisperSmallRadio.IsChecked = modelId == "small";
+        WhisperMediumRadio.IsChecked = modelId == "medium";
+        WhisperLargeTurboRadio.IsChecked = modelId == "large-v3-turbo";
+    }
+
+    private string GetSelectedWhisperModel()
+    {
+        if (WhisperTinyRadio.IsChecked == true) return "tiny";
+        if (WhisperBaseRadio.IsChecked == true) return "base";
+        if (WhisperMediumRadio.IsChecked == true) return "medium";
+        if (WhisperLargeTurboRadio.IsChecked == true) return "large-v3-turbo";
+        return "small";
+    }
 
     private void UseProxyCheckBox_Changed(object sender, RoutedEventArgs e)
         => UpdateProxyFieldsEnabled();
@@ -105,10 +124,6 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        var transcriptionModel = TranscriptionModelTextBox.Text.Trim();
-        if (string.IsNullOrWhiteSpace(transcriptionModel))
-            transcriptionModel = "whisper-1";
-
         var chatModel = ChatModelTextBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(chatModel))
             chatModel = "gpt-4o";
@@ -117,13 +132,13 @@ public partial class SettingsWindow : Window
         {
             DataDirectory = dataDir,
             Theme = ThemeLightRadio.IsChecked == true ? AppTheme.Light : AppTheme.Dark,
+            WhisperModel = GetSelectedWhisperModel(),
             UseProxy = UseProxyCheckBox.IsChecked == true,
             ProxyUrl = ProxyUrlTextBox.Text.Trim(),
             ProxyLogin = ProxyLoginTextBox.Text.Trim(),
             ProxyPassword = ProxyPasswordBox.Password,
             CookiesFile = cookiesFile,
             OpenAiApiKey = OpenAiApiKeyPasswordBox.Password.Trim(),
-            OpenAiTranscriptionModel = transcriptionModel,
             OpenAiChatModel = chatModel
         };
 

@@ -25,12 +25,14 @@ public sealed class AppSettings
     /// </summary>
     public string CookiesFile { get; set; } = string.Empty;
 
-    // ---------- OpenAI API ----------
+    // ---------- Локальная транскрибация (Whisper) ----------
+
+    /// <summary>Идентификатор модели Whisper: tiny, base, small, medium, large-v3-turbo.</summary>
+    public string WhisperModel { get; set; } = "small";
+
+    // ---------- OpenAI API (выжимка и вопросы) ----------
 
     public string OpenAiApiKey { get; set; } = string.Empty;
-
-    /// <summary>Модель транскрибации (whisper-1, gpt-4o-mini-transcribe, gpt-4o-transcribe).</summary>
-    public string OpenAiTranscriptionModel { get; set; } = "whisper-1";
 
     /// <summary>Модель для выжимки и ответов на вопросы.</summary>
     public string OpenAiChatModel { get; set; } = "gpt-4o";
@@ -44,8 +46,8 @@ public sealed class AppSettings
         ProxyLogin = ProxyLogin,
         ProxyPassword = ProxyPassword,
         CookiesFile = CookiesFile,
+        WhisperModel = WhisperModel,
         OpenAiApiKey = OpenAiApiKey,
-        OpenAiTranscriptionModel = OpenAiTranscriptionModel,
         OpenAiChatModel = OpenAiChatModel
     };
 }
