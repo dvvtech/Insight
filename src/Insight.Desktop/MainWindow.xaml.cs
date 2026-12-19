@@ -16,6 +16,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<Conversation> _conversations = new();
     private readonly Dictionary<string, CancellationTokenSource> _activeDownloads = new();
     private readonly Dictionary<string, Task> _downloadTasks = new();
+    private readonly OpenAiTranscriptionService _transcriptionService = new();
 
     private AppSettings _settings;
     private ConversationStore _store;
@@ -27,6 +28,7 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         _settings = _settingsService.Load();
+        ThemeManager.Apply(_settings.Theme);
         _store = new ConversationStore(_settings.DataDirectory);
         ConversationsList.ItemsSource = _conversations;
 
@@ -139,7 +141,7 @@ public partial class MainWindow : Window
             && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
     }
 
-    // ---------- Скачивание ----------
+    // ---------- Скачивание + транскрибация ----------
 
     private async Task StartDownloadAsync(Conversation conversation)
     {
@@ -154,6 +156,7 @@ public partial class MainWindow : Window
         conversation.StatusMessage = "Получение информации о видео...";
         conversation.ErrorMessage = null;
         conversation.LogText = string.Empty;
+        conversation.Transcript = null;
         conversation.AudioFileName = null;
         conversation.NotifyAudioStateChanged();
         SaveConversation(conversation);
@@ -188,9 +191,11 @@ public partial class MainWindow : Window
             conversation.AudioFileName = Path.GetFileName(audioPath);
             conversation.Progress = 100;
             conversation.Status = ConversationStatus.Downloaded;
-            conversation.StatusMessage = "Аудио скачано. Следующий этап — транскрибация (будет добавлен позже).";
+            conversation.StatusMessage = "Аудио скачано. Запускаю транскрибацию...";
             conversation.NotifyAudioStateChanged();
             SaveConversation(conversation);
+
+            await RunTranscriptionAsync(conversation, cts.Token);
         }
         catch (OperationCanceledException)
         {
@@ -212,6 +217,94 @@ public partial class MainWindow : Window
         finally
         {
             _activeDownloads.Remove(conversation.Id);
+            cts.Dispose();
+        }
+    }
+
+    private async Task RunTranscriptionAsync(Conversation conversation, CancellationToken cancellationToken)
+    {
+        conversation.Status = ConversationStatus.Transcribing;
+        conversation.Progress = 3;
+        conversation.StatusMessage = "Подготовка к транскрибации...";
+        conversation.ErrorMessage = null;
+        conversation.AppendLog("--- Транскрибация (OpenAI) ---");
+        SaveConversation(conversation);
+
+        var status = new Progress<string>(s =>
+        {
+            conversation.StatusMessage = s;
+            conversation.AppendLog(s);
+        });
+
+        var percent = new Progress<int>(p =>
+        {
+            if (p >= 0)
+                conversation.Progress = Math.Clamp(p, 0, 100);
+        });
+
+        try
+        {
+            var transcript = await _transcriptionService.TranscribeAsync(
+                conversation.AudioPathDisplay,
+                _settings,
+                status,
+                percent,
+                cancellationToken);
+
+            conversation.Transcript = transcript;
+            conversation.Progress = 100;
+            conversation.Status = ConversationStatus.Transcribed;
+            conversation.StatusMessage =
+                $"Транскрипция готова ({transcript.Length:N0} символов). Следующий этап — выжимка (будет добавлен позже).";
+            conversation.AppendLog("Транскрибация завершена.");
+            SaveConversation(conversation);
+        }
+        catch (OperationCanceledException)
+        {
+            conversation.Status = ConversationStatus.Error;
+            conversation.StatusMessage = "Транскрибация отменена";
+            conversation.ErrorMessage = conversation.StatusMessage;
+            conversation.AppendLog("Транскрибация отменена.");
+            SaveConversation(conversation);
+        }
+        catch (Exception ex)
+        {
+            conversation.Status = ConversationStatus.Error;
+            conversation.Progress = 0;
+            conversation.ErrorMessage = ex.Message;
+            conversation.StatusMessage = "Не удалось выполнить транскрибацию";
+            conversation.AppendLog("ОШИБКА транскрибации: " + ex.Message);
+            SaveConversation(conversation);
+        }
+    }
+
+    private async void Transcribe_Click(object sender, RoutedEventArgs e)
+    {
+        var conversation = _selectedConversation;
+        if (conversation == null || !conversation.HasAudio)
+            return;
+
+        if (_activeDownloads.ContainsKey(conversation.Id))
+        {
+            MessageBox.Show(this, "Для этой беседы уже выполняется обработка.", "Insight",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _activeDownloads[conversation.Id] = cts;
+
+        var task = RunTranscriptionAsync(conversation, cts.Token);
+        _downloadTasks[conversation.Id] = task;
+        try
+        {
+            await task;
+        }
+        finally
+        {
+            _downloadTasks.Remove(conversation.Id);
+            if (_activeDownloads.TryGetValue(conversation.Id, out var current) && current == cts)
+                _activeDownloads.Remove(conversation.Id);
             cts.Dispose();
         }
     }
@@ -383,6 +476,8 @@ public partial class MainWindow : Window
             MessageBox.Show(this, $"Не удалось сохранить настройки: {ex.Message}", "Insight",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+
+        ThemeManager.Apply(_settings.Theme);
 
         _store = new ConversationStore(_settings.DataDirectory);
         LoadConversations();

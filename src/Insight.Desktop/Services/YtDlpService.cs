@@ -209,10 +209,11 @@ public sealed class YtDlpService
             startInfo.ArgumentList.Add("node");
         }
 
-        if (settings.UseProxy && !string.IsNullOrWhiteSpace(settings.ProxyUrl))
+        var proxyUrl = ProxyHelper.BuildProxyUrl(settings);
+        if (!string.IsNullOrWhiteSpace(proxyUrl))
         {
             startInfo.ArgumentList.Add("--proxy");
-            startInfo.ArgumentList.Add(BuildProxyUrl(settings));
+            startInfo.ArgumentList.Add(proxyUrl);
         }
 
         var cookiesPath = ResolveCookiesPath(settings);
@@ -241,38 +242,6 @@ public sealed class YtDlpService
 
         var besideExe = Path.Combine(AppContext.BaseDirectory, "cookies.txt");
         return File.Exists(besideExe) ? besideExe : null;
-    }
-
-    private static string BuildProxyUrl(AppSettings settings)
-    {
-        var raw = settings.ProxyUrl.Trim();
-        var scheme = "http";
-        if (raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-        {
-            scheme = "https";
-            raw = raw["https://".Length..];
-        }
-        else if (raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
-        {
-            raw = raw["http://".Length..];
-        }
-        else if (raw.StartsWith("socks5://", StringComparison.OrdinalIgnoreCase))
-        {
-            scheme = "socks5";
-            raw = raw["socks5://".Length..];
-        }
-
-        raw = raw.TrimEnd('/');
-
-        var credentials = string.Empty;
-        if (!string.IsNullOrWhiteSpace(settings.ProxyLogin))
-        {
-            credentials = string.IsNullOrWhiteSpace(settings.ProxyPassword)
-                ? $"{Uri.EscapeDataString(settings.ProxyLogin)}@"
-                : $"{Uri.EscapeDataString(settings.ProxyLogin)}:{Uri.EscapeDataString(settings.ProxyPassword)}@";
-        }
-
-        return $"{scheme}://{credentials}{raw}";
     }
 
     private static string? FindOnPath(string fileName)

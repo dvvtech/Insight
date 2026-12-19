@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Insight.Desktop.Models;
 
 namespace Insight.Desktop.Services;
@@ -8,7 +9,8 @@ public sealed class SettingsService
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
-        WriteIndented = true
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() }
     };
 
     private readonly string _settingsDirectory;
@@ -46,6 +48,10 @@ public sealed class SettingsService
 
         if (string.IsNullOrWhiteSpace(settings.DataDirectory))
             settings.DataDirectory = AppSettings.DefaultDataDirectory;
+        if (string.IsNullOrWhiteSpace(settings.OpenAiTranscriptionModel))
+            settings.OpenAiTranscriptionModel = "whisper-1";
+        if (string.IsNullOrWhiteSpace(settings.OpenAiChatModel))
+            settings.OpenAiChatModel = "gpt-4o";
 
         Directory.CreateDirectory(settings.DataDirectory);
         return settings;

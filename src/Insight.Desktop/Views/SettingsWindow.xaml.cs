@@ -13,11 +13,21 @@ public partial class SettingsWindow : Window
         Settings = settings.Clone();
 
         DataDirectoryTextBox.Text = Settings.DataDirectory;
+
+        if (Settings.Theme == AppTheme.Light)
+            ThemeLightRadio.IsChecked = true;
+        else
+            ThemeDarkRadio.IsChecked = true;
+
         UseProxyCheckBox.IsChecked = Settings.UseProxy;
         ProxyUrlTextBox.Text = Settings.ProxyUrl;
         ProxyLoginTextBox.Text = Settings.ProxyLogin;
         ProxyPasswordBox.Password = Settings.ProxyPassword;
         CookiesFileTextBox.Text = Settings.CookiesFile;
+
+        OpenAiApiKeyPasswordBox.Password = Settings.OpenAiApiKey;
+        TranscriptionModelTextBox.Text = Settings.OpenAiTranscriptionModel;
+        ChatModelTextBox.Text = Settings.OpenAiChatModel;
 
         UpdateProxyFieldsEnabled();
     }
@@ -95,14 +105,26 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        var transcriptionModel = TranscriptionModelTextBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(transcriptionModel))
+            transcriptionModel = "whisper-1";
+
+        var chatModel = ChatModelTextBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(chatModel))
+            chatModel = "gpt-4o";
+
         Settings = new AppSettings
         {
             DataDirectory = dataDir,
+            Theme = ThemeLightRadio.IsChecked == true ? AppTheme.Light : AppTheme.Dark,
             UseProxy = UseProxyCheckBox.IsChecked == true,
             ProxyUrl = ProxyUrlTextBox.Text.Trim(),
             ProxyLogin = ProxyLoginTextBox.Text.Trim(),
             ProxyPassword = ProxyPasswordBox.Password,
-            CookiesFile = cookiesFile
+            CookiesFile = cookiesFile,
+            OpenAiApiKey = OpenAiApiKeyPasswordBox.Password.Trim(),
+            OpenAiTranscriptionModel = transcriptionModel,
+            OpenAiChatModel = chatModel
         };
 
         DialogResult = true;

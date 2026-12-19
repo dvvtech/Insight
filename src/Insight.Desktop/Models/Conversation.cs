@@ -18,14 +18,27 @@ public sealed class Conversation : INotifyPropertyChanged
     private string _logText = string.Empty;
     private string? _audioFileName;
     private string? _errorMessage;
+    private string? _transcript;
+    private string? _summary;
 
     public string Id { get; set; } = Guid.NewGuid().ToString();
     public string Url { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
-    // Поля для следующих этапов (транскрибация, выжимка, вопросы)
-    public string? Transcript { get; set; }
-    public string? Summary { get; set; }
+    public string? Transcript
+    {
+        get => _transcript;
+        set { if (_transcript != value) { _transcript = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasTranscript)); } }
+    }
+
+    public string? Summary
+    {
+        get => _summary;
+        set { if (_summary != value) { _summary = value; OnPropertyChanged(); } }
+    }
+
+    [JsonIgnore]
+    public bool HasTranscript => !string.IsNullOrWhiteSpace(Transcript);
 
     public string Title
     {
