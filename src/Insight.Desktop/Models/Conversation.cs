@@ -20,10 +20,44 @@ public sealed class Conversation : INotifyPropertyChanged
     private string? _errorMessage;
     private string? _transcript;
     private string? _summary;
+    private double? _mediaDurationSeconds;
+    private double? _transcriptionElapsedSeconds;
 
     public string Id { get; set; } = Guid.NewGuid().ToString();
     public string Url { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>Длительность видео/аудио в секундах.</summary>
+    public double? MediaDurationSeconds
+    {
+        get => _mediaDurationSeconds;
+        set
+        {
+            if (_mediaDurationSeconds != value)
+            {
+                _mediaDurationSeconds = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasMetrics));
+                OnPropertyChanged(nameof(MetricsDisplay));
+            }
+        }
+    }
+
+    /// <summary>Сколько времени заняла транскрибация (в секундах).</summary>
+    public double? TranscriptionElapsedSeconds
+    {
+        get => _transcriptionElapsedSeconds;
+        set
+        {
+            if (_transcriptionElapsedSeconds != value)
+            {
+                _transcriptionElapsedSeconds = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasMetrics));
+                OnPropertyChanged(nameof(MetricsDisplay));
+            }
+        }
+    }
 
     public string? Transcript
     {
@@ -42,6 +76,32 @@ public sealed class Conversation : INotifyPropertyChanged
 
     [JsonIgnore]
     public bool HasSummary => !string.IsNullOrWhiteSpace(Summary);
+
+    [JsonIgnore]
+    public bool HasMetrics => MediaDurationSeconds.HasValue || TranscriptionElapsedSeconds.HasValue;
+
+    [JsonIgnore]
+    public string MetricsDisplay
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (MediaDurationSeconds.HasValue)
+                parts.Add("Длительность: " + FormatDuration(TimeSpan.FromSeconds(MediaDurationSeconds.Value)));
+            if (TranscriptionElapsedSeconds.HasValue)
+                parts.Add("Транскрибация: " + FormatDuration(TimeSpan.FromSeconds(TranscriptionElapsedSeconds.Value)));
+            return string.Join("   ·   ", parts);
+        }
+    }
+
+    public static string FormatDuration(TimeSpan value)
+    {
+        if (value < TimeSpan.Zero)
+            value = TimeSpan.Zero;
+        return value.TotalHours >= 1
+            ? $"{(int)value.TotalHours}:{value.Minutes:00}:{value.Seconds:00}"
+            : $"{value.Minutes:00}:{value.Seconds:00}";
+    }
 
     public string Title
     {

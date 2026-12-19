@@ -22,8 +22,12 @@
     <SolidColorBrush x:Key="SecondaryButtonForeground" Color="#374151"/>
     <SolidColorBrush x:Key="SecondaryBorder" Color="#D1D5DB"/>
 
+    <SolidColorBrush x:Key="PrimaryButtonHover" Color="#1D4ED8"/>
+    <SolidColorBrush x:Key="PrimaryButtonPressed" Color="#1E3A8A"/>
+
     <SolidColorBrush x:Key="DangerForeground" Color="#DC2626"/>
     <SolidColorBrush x:Key="DangerBorder" Color="#FCA5A5"/>
+    <SolidColorBrush x:Key="DangerButtonHover" Color="#FEE2E2"/>
 
     <SolidColorBrush x:Key="ListHoverBackground" Color="#E5E7EB"/>
     <SolidColorBrush x:Key="ListSelectedBackground" Color="#DBEAFE"/>

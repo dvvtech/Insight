@@ -214,7 +214,7 @@ public partial class MainWindow : Window
             conversation.Status = ConversationStatus.Error;
             conversation.Progress = 0;
             conversation.ErrorMessage = ex.Message;
-            conversation.StatusMessage = "Не удалось скачать аудио";
+            conversation.StatusMessage = "Не удалось скачать аудио: " + ex.Message;
             conversation.AppendLog("ОШИБКА: " + ex.Message);
             SaveConversation(conversation);
         }
@@ -248,17 +248,25 @@ public partial class MainWindow : Window
 
         try
         {
-            var transcript = await _transcriptionService.TranscribeAsync(
+            var result = await _transcriptionService.TranscribeAsync(
                 conversation.AudioPathDisplay,
                 _settings,
                 status,
                 percent,
                 cancellationToken);
 
+            var transcript = result.Text;
             conversation.Transcript = transcript;
+            conversation.MediaDurationSeconds = result.MediaDuration.TotalSeconds;
+            conversation.TranscriptionElapsedSeconds = result.TranscriptionElapsed.TotalSeconds;
             conversation.Progress = 100;
             conversation.Status = ConversationStatus.Transcribed;
-            conversation.StatusMessage = $"Транскрипция готова ({transcript.Length:N0} символов).";
+            conversation.StatusMessage =
+                $"Транскрипция готова ({transcript.Length:N0} символов, длительность аудио {Conversation.FormatDuration(result.MediaDuration)}, " +
+                $"время транскрибации {Conversation.FormatDuration(result.TranscriptionElapsed)}).";
+            conversation.AppendLog(
+                $"Длительность аудио: {Conversation.FormatDuration(result.MediaDuration)}, " +
+                $"время транскрибации: {Conversation.FormatDuration(result.TranscriptionElapsed)}.");
             conversation.AppendLog("Транскрибация завершена.");
             SaveConversation(conversation);
 
@@ -277,7 +285,7 @@ public partial class MainWindow : Window
             conversation.Status = ConversationStatus.Error;
             conversation.Progress = 0;
             conversation.ErrorMessage = ex.Message;
-            conversation.StatusMessage = "Не удалось выполнить транскрибацию";
+            conversation.StatusMessage = "Не удалось выполнить транскрибацию: " + ex.Message;
             conversation.AppendLog("ОШИБКА транскрибации: " + ex.Message);
             SaveConversation(conversation);
         }
@@ -287,6 +295,9 @@ public partial class MainWindow : Window
     {
         if (string.IsNullOrWhiteSpace(conversation.Transcript))
             return;
+
+        // Перечитываем настройки с диска, чтобы подхватить изменения, даже если файл правили вручную
+        _settings = _settingsService.Load();
 
         conversation.Status = ConversationStatus.Summarizing;
         conversation.Progress = 10;
@@ -325,7 +336,7 @@ public partial class MainWindow : Window
             conversation.Status = ConversationStatus.Error;
             conversation.Progress = 0;
             conversation.ErrorMessage = ex.Message;
-            conversation.StatusMessage = "Не удалось создать краткую выжимку";
+            conversation.StatusMessage = "Не удалось создать краткую выжимку: " + ex.Message;
             conversation.AppendLog("ОШИБКА выжимки: " + ex.Message);
             SaveConversation(conversation);
         }

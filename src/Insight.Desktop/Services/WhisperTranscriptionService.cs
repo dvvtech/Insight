@@ -19,7 +19,7 @@ public sealed class WhisperTranscriptionService
         return Path.Combine(settings.DataDirectory, "models", model.FileName);
     }
 
-    public async Task<string> TranscribeAsync(
+    public async Task<TranscriptionResult> TranscribeAsync(
         string audioPath,
         AppSettings settings,
         IProgress<string>? status = null,
@@ -66,6 +66,7 @@ public sealed class WhisperTranscriptionService
             status?.Report($"Транскрибация (Whisper {model.Id})...");
             progress?.Report(1);
 
+            var stopwatch = Stopwatch.StartNew();
             using var factory = WhisperFactory.FromPath(modelPath);
             using var processor = factory.CreateBuilder()
                 .WithLanguage("auto")
@@ -95,8 +96,12 @@ public sealed class WhisperTranscriptionService
                 }
             }
 
+            stopwatch.Stop();
             progress?.Report(100);
-            return builder.ToString().Trim();
+            return new TranscriptionResult(
+                builder.ToString().Trim(),
+                TimeSpan.FromSeconds(durationSeconds),
+                stopwatch.Elapsed);
         }
         finally
         {
