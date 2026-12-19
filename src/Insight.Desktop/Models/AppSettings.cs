@@ -30,12 +30,15 @@ public sealed class AppSettings
     /// <summary>Идентификатор модели Whisper: tiny, base, small, medium, large-v3-turbo.</summary>
     public string WhisperModel { get; set; } = "small";
 
-    // ---------- OpenAI API (выжимка и вопросы) ----------
+    // ---------- OpenAI-совместимый API (выжимка и вопросы) ----------
 
     public string OpenAiApiKey { get; set; } = string.Empty;
 
+    /// <summary>Базовый URL OpenAI-совместимого API (например, https://routerai.ru/api/v1).</summary>
+    public string OpenAiBaseUrl { get; set; } = "https://routerai.ru/api/v1";
+
     /// <summary>Модель для выжимки и ответов на вопросы.</summary>
-    public string OpenAiChatModel { get; set; } = "gpt-4o";
+    public string OpenAiChatModel { get; set; } = "deepseek/deepseek-v4-flash-0731";
 
     public AppSettings Clone() => new()
     {
@@ -48,6 +51,7 @@ public sealed class AppSettings
         CookiesFile = CookiesFile,
         WhisperModel = WhisperModel,
         OpenAiApiKey = OpenAiApiKey,
+        OpenAiBaseUrl = OpenAiBaseUrl,
         OpenAiChatModel = OpenAiChatModel
     };
 }

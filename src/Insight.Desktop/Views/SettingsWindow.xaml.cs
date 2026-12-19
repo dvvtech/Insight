@@ -28,6 +28,7 @@ public partial class SettingsWindow : Window
         CookiesFileTextBox.Text = Settings.CookiesFile;
 
         OpenAiApiKeyPasswordBox.Password = Settings.OpenAiApiKey;
+        OpenAiBaseUrlTextBox.Text = Settings.OpenAiBaseUrl;
         ChatModelTextBox.Text = Settings.OpenAiChatModel;
 
         UpdateProxyFieldsEnabled();
@@ -124,9 +125,13 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        var baseUrl = OpenAiBaseUrlTextBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(baseUrl))
+            baseUrl = "https://routerai.ru/api/v1";
+
         var chatModel = ChatModelTextBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(chatModel))
-            chatModel = "gpt-4o";
+            chatModel = "deepseek/deepseek-v4-flash-0731";
 
         Settings = new AppSettings
         {
@@ -139,6 +144,7 @@ public partial class SettingsWindow : Window
             ProxyPassword = ProxyPasswordBox.Password,
             CookiesFile = cookiesFile,
             OpenAiApiKey = OpenAiApiKeyPasswordBox.Password.Trim(),
+            OpenAiBaseUrl = baseUrl,
             OpenAiChatModel = chatModel
         };
 

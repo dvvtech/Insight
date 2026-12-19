@@ -17,6 +17,9 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, CancellationTokenSource> _activeDownloads = new();
     private readonly Dictionary<string, Task> _downloadTasks = new();
     private readonly WhisperTranscriptionService _transcriptionService = new();
+    private readonly OpenAiChatClient _openAiChatClient = new();
+    private readonly SummaryService _summaryService;
+    private readonly McpToolProvider _mcpToolProvider = new();
 
     private AppSettings _settings;
     private ConversationStore _store;
@@ -26,6 +29,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _summaryService = new SummaryService(_openAiChatClient);
 
         _settings = _settingsService.Load();
         ThemeManager.Apply(_settings.Theme);
@@ -157,6 +161,7 @@ public partial class MainWindow : Window
         conversation.ErrorMessage = null;
         conversation.LogText = string.Empty;
         conversation.Transcript = null;
+        conversation.Summary = null;
         conversation.AudioFileName = null;
         conversation.NotifyAudioStateChanged();
         SaveConversation(conversation);
@@ -254,10 +259,11 @@ public partial class MainWindow : Window
             conversation.Transcript = transcript;
             conversation.Progress = 100;
             conversation.Status = ConversationStatus.Transcribed;
-            conversation.StatusMessage =
-                $"Транскрипция готова ({transcript.Length:N0} символов). Следующий этап — выжимка (будет добавлен позже).";
+            conversation.StatusMessage = $"Транскрипция готова ({transcript.Length:N0} символов).";
             conversation.AppendLog("Транскрибация завершена.");
             SaveConversation(conversation);
+
+            await RunSummaryAsync(conversation, cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -275,6 +281,101 @@ public partial class MainWindow : Window
             conversation.StatusMessage = "Не удалось выполнить транскрибацию";
             conversation.AppendLog("ОШИБКА транскрибации: " + ex.Message);
             SaveConversation(conversation);
+        }
+    }
+
+    private async Task RunSummaryAsync(Conversation conversation, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(conversation.Transcript))
+            return;
+
+        conversation.Status = ConversationStatus.Summarizing;
+        conversation.Progress = 10;
+        conversation.StatusMessage = "Создание краткой выжимки...";
+        conversation.ErrorMessage = null;
+        conversation.AppendLog("--- Краткая выжимка (OpenAI) ---");
+        SaveConversation(conversation);
+
+        void Log(string line) => AppendLogOnUi(conversation, line, updateStatus: true);
+
+        try
+        {
+            var summary = await _summaryService.SummarizeAsync(
+                conversation.Transcript,
+                _settings,
+                _mcpToolProvider,
+                Log,
+                cancellationToken);
+
+            conversation.Summary = summary;
+            conversation.Progress = 100;
+            conversation.Status = ConversationStatus.Summarized;
+            conversation.StatusMessage = "Готово: транскрипция и краткая выжимка готовы.";
+            conversation.AppendLog("Выжимка готова.");
+            SaveConversation(conversation);
+        }
+        catch (OperationCanceledException)
+        {
+            conversation.Status = ConversationStatus.Error;
+            conversation.StatusMessage = "Создание выжимки отменено";
+            conversation.ErrorMessage = conversation.StatusMessage;
+            conversation.AppendLog("Создание выжимки отменено.");
+            SaveConversation(conversation);
+        }
+        catch (Exception ex)
+        {
+            conversation.Status = ConversationStatus.Error;
+            conversation.Progress = 0;
+            conversation.ErrorMessage = ex.Message;
+            conversation.StatusMessage = "Не удалось создать краткую выжимку";
+            conversation.AppendLog("ОШИБКА выжимки: " + ex.Message);
+            SaveConversation(conversation);
+        }
+    }
+
+    private void AppendLogOnUi(Conversation conversation, string line, bool updateStatus)
+    {
+        void Apply()
+        {
+            conversation.AppendLog(line);
+            if (updateStatus)
+                conversation.StatusMessage = line;
+        }
+
+        if (Dispatcher.CheckAccess())
+            Apply();
+        else
+            Dispatcher.Invoke(Apply);
+    }
+
+    private async void Summarize_Click(object sender, RoutedEventArgs e)
+    {
+        var conversation = _selectedConversation;
+        if (conversation == null || !conversation.HasTranscript)
+            return;
+
+        if (_activeDownloads.ContainsKey(conversation.Id))
+        {
+            MessageBox.Show(this, "Для этой беседы уже выполняется обработка.", "Insight",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _activeDownloads[conversation.Id] = cts;
+
+        var task = RunSummaryAsync(conversation, cts.Token);
+        _downloadTasks[conversation.Id] = task;
+        try
+        {
+            await task;
+        }
+        finally
+        {
+            _downloadTasks.Remove(conversation.Id);
+            if (_activeDownloads.TryGetValue(conversation.Id, out var current) && current == cts)
+                _activeDownloads.Remove(conversation.Id);
+            cts.Dispose();
         }
     }
 
@@ -490,6 +591,7 @@ public partial class MainWindow : Window
         {
             try { cts.Cancel(); } catch { /* ignore */ }
         }
+        _ = _mcpToolProvider.DisposeAsync();
         base.OnClosed(e);
     }
 }

@@ -50,8 +50,10 @@ public sealed class SettingsService
             settings.DataDirectory = AppSettings.DefaultDataDirectory;
         if (string.IsNullOrWhiteSpace(settings.WhisperModel))
             settings.WhisperModel = "small";
+        if (string.IsNullOrWhiteSpace(settings.OpenAiBaseUrl))
+            settings.OpenAiBaseUrl = "https://routerai.ru/api/v1";
         if (string.IsNullOrWhiteSpace(settings.OpenAiChatModel))
-            settings.OpenAiChatModel = "gpt-4o";
+            settings.OpenAiChatModel = "deepseek/deepseek-v4-flash-0731";
 
         Directory.CreateDirectory(settings.DataDirectory);
         return settings;

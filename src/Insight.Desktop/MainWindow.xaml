@@ -180,34 +180,68 @@
                     </Border>
                 </StackPanel>
 
-                <!-- Транскрипт -->
-                <Border Grid.Row="1"
-                        Background="{DynamicResource CardBackground}"
-                        BorderBrush="{DynamicResource CardBorder}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="12"
-                        Margin="0,16,0,0">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-                        <TextBlock Text="Транскрипт" FontWeight="SemiBold" Margin="2,0,0,8"
-                                   Foreground="{DynamicResource TextPrimary}"/>
-                        <TextBox Grid.Row="1"
-                                 Text="{Binding Transcript, Mode=OneWay}"
-                                 IsReadOnly="True"
-                                 AcceptsReturn="True"
-                                 TextWrapping="Wrap"
-                                 VerticalScrollBarVisibility="Auto"
-                                 Background="Transparent"
-                                 Foreground="{DynamicResource TextPrimary}"
-                                 BorderThickness="0"
-                                 FontSize="14"
-                                 Padding="2"/>
-                    </Grid>
-                </Border>
+                <!-- Выжимка и транскрипт -->
+                <Grid Grid.Row="1" Margin="0,16,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="2*"/>
+                        <RowDefinition Height="3*"/>
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0"
+                            Background="{DynamicResource CardBackground}"
+                            BorderBrush="{DynamicResource CardBorder}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="12"
+                            Margin="0,0,0,12">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="Краткая выжимка" FontWeight="SemiBold" Margin="2,0,0,8"
+                                       Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBox Grid.Row="1"
+                                     Text="{Binding Summary, Mode=OneWay}"
+                                     IsReadOnly="True"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     VerticalScrollBarVisibility="Auto"
+                                     Background="Transparent"
+                                     Foreground="{DynamicResource TextPrimary}"
+                                     BorderThickness="0"
+                                     FontSize="14"
+                                     Padding="2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Grid.Row="1"
+                            Background="{DynamicResource CardBackground}"
+                            BorderBrush="{DynamicResource CardBorder}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="12">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="Транскрипт" FontWeight="SemiBold" Margin="2,0,0,8"
+                                       Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBox Grid.Row="1"
+                                     Text="{Binding Transcript, Mode=OneWay}"
+                                     IsReadOnly="True"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     VerticalScrollBarVisibility="Auto"
+                                     Background="Transparent"
+                                     Foreground="{DynamicResource TextPrimary}"
+                                     BorderThickness="0"
+                                     FontSize="14"
+                                     Padding="2"/>
+                        </Grid>
+                    </Border>
+                </Grid>
 
                 <!-- Лог -->
                 <Border Grid.Row="2"
@@ -232,25 +266,31 @@
                 </Border>
 
                 <!-- Кнопки -->
-                <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,14,0,0">
+                <WrapPanel Grid.Row="3" Orientation="Horizontal" Margin="0,14,0,0">
                     <Button Content="▶ Открыть аудио"
                             Click="OpenAudio_Click"
                             IsEnabled="{Binding HasAudio}"
                             Style="{StaticResource SecondaryButton}"
-                            Margin="0,0,8,0"/>
+                            Margin="0,0,8,6"/>
                     <Button Content="📁 Открыть папку"
                             Click="OpenFolder_Click"
                             Style="{StaticResource SecondaryButton}"
-                            Margin="0,0,8,0"/>
+                            Margin="0,0,8,6"/>
                     <Button Content="Транскрибировать (Whisper)"
                             Click="Transcribe_Click"
                             IsEnabled="{Binding HasAudio}"
                             Style="{StaticResource SecondaryButton}"
-                            Margin="0,0,8,0"/>
+                            Margin="0,0,8,6"/>
+                    <Button Content="Сделать выжимку"
+                            Click="Summarize_Click"
+                            IsEnabled="{Binding HasTranscript}"
+                            Style="{StaticResource SecondaryButton}"
+                            Margin="0,0,8,6"/>
                     <Button Content="Удалить беседу"
                             Click="DeleteConversation_Click"
-                            Style="{StaticResource DangerButton}"/>
-                </StackPanel>
+                            Style="{StaticResource DangerButton}"
+                            Margin="0,0,0,6"/>
+                </WrapPanel>
             </Grid>
         </Grid>
     </Grid>

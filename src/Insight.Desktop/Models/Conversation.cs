@@ -34,11 +34,14 @@ public sealed class Conversation : INotifyPropertyChanged
     public string? Summary
     {
         get => _summary;
-        set { if (_summary != value) { _summary = value; OnPropertyChanged(); } }
+        set { if (_summary != value) { _summary = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasSummary)); } }
     }
 
     [JsonIgnore]
     public bool HasTranscript => !string.IsNullOrWhiteSpace(Transcript);
+
+    [JsonIgnore]
+    public bool HasSummary => !string.IsNullOrWhiteSpace(Summary);
 
     public string Title
     {
