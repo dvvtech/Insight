@@ -19,7 +19,6 @@ public partial class MainWindow : Window
     private readonly WhisperTranscriptionService _transcriptionService = new();
     private readonly OpenAiChatClient _openAiChatClient = new();
     private readonly SummaryService _summaryService;
-    private readonly McpToolProvider _mcpToolProvider = new();
 
     private AppSettings _settings;
     private ConversationStore _store;
@@ -303,7 +302,6 @@ public partial class MainWindow : Window
             var summary = await _summaryService.SummarizeAsync(
                 conversation.Transcript,
                 _settings,
-                _mcpToolProvider,
                 Log,
                 cancellationToken);
 
@@ -591,7 +589,6 @@ public partial class MainWindow : Window
         {
             try { cts.Cancel(); } catch { /* ignore */ }
         }
-        _ = _mcpToolProvider.DisposeAsync();
         base.OnClosed(e);
     }
 }

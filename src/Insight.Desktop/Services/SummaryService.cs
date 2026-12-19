@@ -42,7 +42,6 @@ public sealed class SummaryService
     public async Task<string> SummarizeAsync(
         string transcript,
         AppSettings settings,
-        McpToolProvider? mcpProvider = null,
         Action<string>? log = null,
         CancellationToken cancellationToken = default)
     {
@@ -58,7 +57,6 @@ public sealed class SummaryService
                 settings,
                 SystemPrompt,
                 new[] { new ChatTurn("user", string.Format(SummaryPrompt, chunks[0])) },
-                mcpProvider,
                 log,
                 cancellationToken);
         }
@@ -72,7 +70,6 @@ public sealed class SummaryService
                 settings,
                 SystemPrompt,
                 new[] { new ChatTurn("user", string.Format(SummaryPrompt, chunks[i])) },
-                mcpProvider,
                 log,
                 cancellationToken);
             if (!string.IsNullOrWhiteSpace(partSummary))
@@ -84,7 +81,6 @@ public sealed class SummaryService
             settings,
             SystemPrompt,
             new[] { new ChatTurn("user", string.Format(MergePrompt, string.Join("\n\n", partialSummaries))) },
-            mcpProvider,
             log,
             cancellationToken);
     }
