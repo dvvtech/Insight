@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -22,10 +23,29 @@ public sealed class Conversation : INotifyPropertyChanged
     private string? _summary;
     private double? _mediaDurationSeconds;
     private double? _transcriptionElapsedSeconds;
+    private bool _isAnswering;
 
     public string Id { get; set; } = Guid.NewGuid().ToString();
     public string Url { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>История вопросов и ответов по этой беседе.</summary>
+    public ObservableCollection<DialogMessage> Messages { get; set; } = new();
+
+    [JsonIgnore]
+    public bool IsAnswering
+    {
+        get => _isAnswering;
+        set
+        {
+            if (_isAnswering != value)
+            {
+                _isAnswering = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(CanAsk));
+            }
+        }
+    }
 
     /// <summary>Длительность видео/аудио в секундах.</summary>
     public double? MediaDurationSeconds
@@ -62,7 +82,16 @@ public sealed class Conversation : INotifyPropertyChanged
     public string? Transcript
     {
         get => _transcript;
-        set { if (_transcript != value) { _transcript = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasTranscript)); } }
+        set
+        {
+            if (_transcript != value)
+            {
+                _transcript = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasTranscript));
+                OnPropertyChanged(nameof(CanAsk));
+            }
+        }
     }
 
     public string? Summary
@@ -73,6 +102,9 @@ public sealed class Conversation : INotifyPropertyChanged
 
     [JsonIgnore]
     public bool HasTranscript => !string.IsNullOrWhiteSpace(Transcript);
+
+    [JsonIgnore]
+    public bool CanAsk => HasTranscript && !IsAnswering;
 
     [JsonIgnore]
     public bool HasSummary => !string.IsNullOrWhiteSpace(Summary);

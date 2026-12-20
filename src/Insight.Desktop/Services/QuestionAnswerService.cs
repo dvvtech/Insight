@@ -1,0 +1,65 @@
+using Insight.Desktop.Models;
+
+namespace Insight.Desktop.Services;
+
+/// <summary>
+/// Ответы на вопросы пользователя по ПОЛНОМУ тексту транскрибации.
+/// Полный транскрипт всегда передаётся модели в системном промпте.
+/// </summary>
+public sealed class QuestionAnswerService
+{
+    private const int MaxHistoryMessages = 24;
+
+    private readonly OpenAiChatClient _openAiClient;
+
+    public QuestionAnswerService(OpenAiChatClient openAiClient)
+    {
+        _openAiClient = openAiClient;
+    }
+
+    public async Task<string> AskAsync(
+        string transcript,
+        IReadOnlyList<DialogMessage> history,
+        AppSettings settings,
+        Action<string>? log = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(transcript))
+            throw new InvalidOperationException("Транскрипт пуст — не по чему отвечать.");
+
+        if (history.Count == 0)
+            throw new InvalidOperationException("Вопрос не задан.");
+
+        var systemPrompt =
+            "Ты — умный помощник, который отвечает на вопросы пользователя по транскрибации видео или аудио.\n" +
+            "Отвечай ТОЛЬКО на основе приведённого ниже полного текста транскрибации.\n" +
+            "Не выдумывай факты, которых нет в тексте. Если ответа в тексте нет — прямо скажи об этом.\n" +
+            "Если для ответа нужно найти информацию в разных частях текста — просмотри весь текст целиком.\n" +
+            "Можешь цитировать или пересказывать нужные фрагменты.\n" +
+            "Отвечай на русском языке, если пользователь не попросил другой язык. Пиши понятно и по делу.\n\n" +
+            "ПОЛНЫЙ ТЕКСТ ТРАНСКРИБАЦИИ:\n" +
+            transcript;
+
+        // Берём последние сообщения диалога, но полный транскрипт всегда остаётся в системном промпте
+        var recent = history.Count > MaxHistoryMessages
+            ? history.Skip(history.Count - MaxHistoryMessages).ToList()
+            : history.ToList();
+
+        // Диалог должен начинаться с сообщения пользователя
+        while (recent.Count > 0 && string.Equals(recent[0].Role, "assistant", StringComparison.OrdinalIgnoreCase))
+            recent.RemoveAt(0);
+
+        var turns = recent
+            .Where(m => !string.IsNullOrWhiteSpace(m.Content))
+            .Select(m => new ChatTurn(
+                string.Equals(m.Role, "assistant", StringComparison.OrdinalIgnoreCase) ? "assistant" : "user",
+                m.Content))
+            .ToList();
+
+        if (turns.Count == 0)
+            throw new InvalidOperationException("Вопрос не задан.");
+
+        log?.Invoke("Поиск ответа по полному тексту транскрипции...");
+        return await _openAiClient.ChatAsync(settings, systemPrompt, turns, log, cancellationToken);
+    }
+}

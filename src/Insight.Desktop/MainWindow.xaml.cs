@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Insight.Desktop.Models;
 using Insight.Desktop.Services;
 using Insight.Desktop.Views;
@@ -19,6 +20,7 @@ public partial class MainWindow : Window
     private readonly WhisperTranscriptionService _transcriptionService = new();
     private readonly OpenAiChatClient _openAiChatClient = new();
     private readonly SummaryService _summaryService;
+    private readonly QuestionAnswerService _questionAnswerService;
 
     private AppSettings _settings;
     private ConversationStore _store;
@@ -29,6 +31,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _summaryService = new SummaryService(_openAiChatClient);
+        _questionAnswerService = new QuestionAnswerService(_openAiChatClient);
 
         _settings = _settingsService.Load();
         ThemeManager.Apply(_settings.Theme);
@@ -161,6 +164,7 @@ public partial class MainWindow : Window
         conversation.LogText = string.Empty;
         conversation.Transcript = null;
         conversation.Summary = null;
+        conversation.Messages.Clear();
         conversation.AudioFileName = null;
         conversation.NotifyAudioStateChanged();
         SaveConversation(conversation);
@@ -388,6 +392,125 @@ public partial class MainWindow : Window
         }
     }
 
+    // ---------- Вопросы по видео/аудио ----------
+
+    private async void Ask_Click(object sender, RoutedEventArgs e)
+    {
+        await SendQuestionAsync();
+    }
+
+    private void QuestionTextBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) == 0)
+        {
+            e.Handled = true;
+            _ = SendQuestionAsync();
+        }
+    }
+
+    private async Task SendQuestionAsync()
+    {
+        var conversation = _selectedConversation;
+        if (conversation == null || !conversation.HasTranscript || conversation.IsAnswering)
+            return;
+
+        if (_activeDownloads.ContainsKey(conversation.Id))
+        {
+            MessageBox.Show(this, "Для этой беседы уже выполняется обработка. Дождитесь завершения.", "Insight",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var question = QuestionTextBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(question))
+            return;
+
+        QuestionTextBox.Text = string.Empty;
+
+        conversation.Messages.Add(new DialogMessage
+        {
+            Role = "user",
+            Content = question
+        });
+        conversation.IsAnswering = true;
+        SaveConversation(conversation);
+        ScrollChatToEnd();
+
+        var cts = new CancellationTokenSource();
+        _activeDownloads[conversation.Id] = cts;
+
+        var task = AskCoreAsync(conversation, cts.Token);
+        _downloadTasks[conversation.Id] = task;
+        try
+        {
+            await task;
+        }
+        finally
+        {
+            _downloadTasks.Remove(conversation.Id);
+            if (_activeDownloads.TryGetValue(conversation.Id, out var current) && current == cts)
+                _activeDownloads.Remove(conversation.Id);
+            cts.Dispose();
+            conversation.IsAnswering = false;
+            ScrollChatToEnd();
+        }
+    }
+
+    private async Task AskCoreAsync(Conversation conversation, CancellationToken cancellationToken)
+    {
+        _settings = _settingsService.Load();
+        void Log(string line) => AppendLogOnUi(conversation, line, updateStatus: false);
+
+        try
+        {
+            var answer = await _questionAnswerService.AskAsync(
+                conversation.Transcript!,
+                conversation.Messages.ToList(),
+                _settings,
+                Log,
+                cancellationToken);
+
+            if (string.IsNullOrWhiteSpace(answer))
+                answer = "Модель не вернула ответ.";
+
+            conversation.Messages.Add(new DialogMessage
+            {
+                Role = "assistant",
+                Content = answer
+            });
+            conversation.AppendLog("Ответ на вопрос получен.");
+            SaveConversation(conversation);
+        }
+        catch (OperationCanceledException)
+        {
+            conversation.Messages.Add(new DialogMessage
+            {
+                Role = "assistant",
+                Content = "Получение ответа отменено."
+            });
+            SaveConversation(conversation);
+        }
+        catch (Exception ex)
+        {
+            conversation.Messages.Add(new DialogMessage
+            {
+                Role = "assistant",
+                Content = "Ошибка при получении ответа: " + ex.Message
+            });
+            conversation.AppendLog("ОШИБКА ответа на вопрос: " + ex.Message);
+            SaveConversation(conversation);
+        }
+    }
+
+    private void ScrollChatToEnd()
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            if (ChatList.Items.Count > 0)
+                ChatList.ScrollIntoView(ChatList.Items[ChatList.Items.Count - 1]);
+        }));
+    }
+
     private async void Transcribe_Click(object sender, RoutedEventArgs e)
     {
         var conversation = _selectedConversation;
@@ -445,6 +568,8 @@ public partial class MainWindow : Window
         WelcomePanel.Visibility = Visibility.Collapsed;
         DetailPanel.Visibility = Visibility.Visible;
         DetailPanel.DataContext = conversation;
+        QuestionTextBox.Text = string.Empty;
+        ScrollChatToEnd();
     }
 
     private void OpenAudio_Click(object sender, RoutedEventArgs e)
