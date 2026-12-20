@@ -303,11 +303,23 @@
                                                 CornerRadius="6"
                                                 Padding="10,8">
                                             <StackPanel>
-                                                <TextBlock Text="{Binding DisplayRole}"
-                                                           FontWeight="SemiBold"
-                                                           FontSize="12"
-                                                           Foreground="{DynamicResource TextMuted}"
-                                                           Margin="0,0,0,4"/>
+                                                <Grid Margin="0,0,0,4">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding DisplayRole}"
+                                                               FontWeight="SemiBold"
+                                                               FontSize="12"
+                                                               Foreground="{DynamicResource TextMuted}"
+                                                               VerticalAlignment="Center"/>
+                                                    <Button Grid.Column="1"
+                                                            Content="✕"
+                                                            ToolTip="Удалить ответ"
+                                                            Click="DeleteAnswer_Click"
+                                                            Style="{StaticResource IconButton}"
+                                                            Visibility="{Binding IsAssistant, Converter={StaticResource BoolToVis}}"/>
+                                                </Grid>
                                                 <TextBlock Text="{Binding Content}"
                                                            TextWrapping="Wrap"
                                                            Foreground="{DynamicResource TextPrimary}"

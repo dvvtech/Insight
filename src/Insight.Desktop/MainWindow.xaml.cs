@@ -502,6 +502,22 @@ public partial class MainWindow : Window
         }
     }
 
+    private void DeleteAnswer_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: DialogMessage message })
+            return;
+
+        var conversation = _selectedConversation;
+        if (conversation == null || message.IsUser)
+            return;
+
+        if (conversation.Messages.Remove(message))
+        {
+            conversation.AppendLog("Ответ удалён.");
+            SaveConversation(conversation);
+        }
+    }
+
     private void ScrollChatToEnd()
     {
         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>

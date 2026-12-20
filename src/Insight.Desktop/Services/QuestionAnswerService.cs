@@ -49,12 +49,18 @@ public sealed class QuestionAnswerService
         while (recent.Count > 0 && string.Equals(recent[0].Role, "assistant", StringComparison.OrdinalIgnoreCase))
             recent.RemoveAt(0);
 
-        var turns = recent
-            .Where(m => !string.IsNullOrWhiteSpace(m.Content))
-            .Select(m => new ChatTurn(
-                string.Equals(m.Role, "assistant", StringComparison.OrdinalIgnoreCase) ? "assistant" : "user",
-                m.Content))
-            .ToList();
+        // Объединяем подряд идущие сообщения одной роли (например, если ответ был удалён)
+        var turns = new List<ChatTurn>();
+        foreach (var message in recent.Where(m => !string.IsNullOrWhiteSpace(m.Content)))
+        {
+            var role = string.Equals(message.Role, "assistant", StringComparison.OrdinalIgnoreCase)
+                ? "assistant"
+                : "user";
+            if (turns.Count > 0 && turns[^1].Role == role)
+                turns[^1] = new ChatTurn(role, turns[^1].Content + "\n\n" + message.Content);
+            else
+                turns.Add(new ChatTurn(role, message.Content));
+        }
 
         if (turns.Count == 0)
             throw new InvalidOperationException("Вопрос не задан.");

@@ -16,5 +16,8 @@ public sealed class DialogMessage
     public bool IsUser => string.Equals(Role, "user", StringComparison.OrdinalIgnoreCase);
 
     [JsonIgnore]
+    public bool IsAssistant => !IsUser;
+
+    [JsonIgnore]
     public string DisplayRole => IsUser ? "Вы" : "Insight";
 }
