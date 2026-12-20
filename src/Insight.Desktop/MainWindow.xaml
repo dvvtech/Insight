@@ -52,19 +52,32 @@
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <StackPanel Margin="4,7">
-                                <TextBlock Text="{Binding Title}"
-                                           FontWeight="SemiBold"
-                                           TextTrimming="CharacterEllipsis"
-                                           MaxHeight="36"
-                                           TextWrapping="Wrap"
-                                           Foreground="{DynamicResource TextPrimary}"/>
-                                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                    <TextBlock Text="{Binding StatusDisplay}" Foreground="{DynamicResource TextMuted}" FontSize="12"/>
-                                    <TextBlock Text=" • " Foreground="{DynamicResource TextFaint}" FontSize="12"/>
-                                    <TextBlock Text="{Binding CreatedAtDisplay}" Foreground="{DynamicResource TextFaint}" FontSize="12"/>
+                            <Grid Margin="4,7">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="{Binding Title}"
+                                               FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis"
+                                               MaxHeight="36"
+                                               TextWrapping="Wrap"
+                                               Foreground="{DynamicResource TextPrimary}"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                        <TextBlock Text="{Binding StatusDisplay}" Foreground="{DynamicResource TextMuted}" FontSize="12"/>
+                                        <TextBlock Text=" • " Foreground="{DynamicResource TextFaint}" FontSize="12"/>
+                                        <TextBlock Text="{Binding CreatedAtDisplay}" Foreground="{DynamicResource TextFaint}" FontSize="12"/>
+                                    </StackPanel>
                                 </StackPanel>
-                            </StackPanel>
+                                <Button Grid.Column="1"
+                                        Content="✕"
+                                        ToolTip="Удалить беседу"
+                                        Click="DeleteConversationFromList_Click"
+                                        Style="{StaticResource IconButton}"
+                                        VerticalAlignment="Top"
+                                        Margin="4,0,0,0"/>
+                            </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>

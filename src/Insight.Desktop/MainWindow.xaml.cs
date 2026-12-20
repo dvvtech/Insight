@@ -699,12 +699,24 @@ public partial class MainWindow : Window
         if (_selectedConversation == null)
             return;
 
-        var conversation = _selectedConversation;
+        await DeleteConversationAsync(_selectedConversation);
+    }
+
+    private async void DeleteConversationFromList_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: Conversation conversation })
+            await DeleteConversationAsync(conversation);
+    }
+
+    private async Task DeleteConversationAsync(Conversation conversation)
+    {
         var answer = MessageBox.Show(this,
-            $"Удалить беседу «{conversation.Title}» вместе со скачанными файлами?",
-            "Insight",
+            $"Вы действительно хотите удалить беседу «{conversation.Title}»?\n\n" +
+            "Будут удалены скачанные файлы, транскрипт, выжимка и история вопросов. Это действие нельзя отменить.",
+            "Удаление беседы",
             MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
+            MessageBoxImage.Warning,
+            MessageBoxResult.No);
 
         if (answer != MessageBoxResult.Yes)
             return;
@@ -714,7 +726,7 @@ public partial class MainWindow : Window
             try { cts.Cancel(); } catch { /* ignore */ }
         }
 
-        // Дожидаемся остановки загрузки, чтобы она не пересоздала удалённую папку
+        // Дожидаемся остановки обработки/ответа, чтобы задача не пересоздала удалённую папку
         if (_downloadTasks.TryGetValue(conversation.Id, out var downloadTask))
         {
             try { await downloadTask; } catch { /* ошибка уже обработана */ }
@@ -731,8 +743,10 @@ public partial class MainWindow : Window
             return;
         }
 
+        var wasSelected = _selectedConversation?.Id == conversation.Id;
         _conversations.Remove(conversation);
-        ShowWelcome();
+        if (wasSelected || ConversationsList.SelectedItem == null)
+            ShowWelcome();
     }
 
     // ---------- Настройки ----------
