@@ -278,6 +278,7 @@
                                      ItemsSource="{Binding Messages}"
                                      Background="Transparent"
                                      BorderThickness="0"
+                                     ScrollViewer.CanContentScroll="False"
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                      ScrollViewer.VerticalScrollBarVisibility="Auto">
                                 <ListBox.ItemContainerStyle>
@@ -313,12 +314,19 @@
                                                                FontSize="12"
                                                                Foreground="{DynamicResource TextMuted}"
                                                                VerticalAlignment="Center"/>
-                                                    <Button Grid.Column="1"
-                                                            Content="✕"
-                                                            ToolTip="Удалить ответ"
-                                                            Click="DeleteAnswer_Click"
-                                                            Style="{StaticResource IconButton}"
-                                                            Visibility="{Binding IsAssistant, Converter={StaticResource BoolToVis}}"/>
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                        <Button Content="↻"
+                                                                ToolTip="Отправить вопрос ещё раз"
+                                                                Click="ResendQuestion_Click"
+                                                                Style="{StaticResource IconButton}"
+                                                                IsEnabled="{Binding DataContext.CanAsk, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                                Visibility="{Binding IsUser, Converter={StaticResource BoolToVis}}"/>
+                                                        <Button Content="✕"
+                                                                ToolTip="Удалить ответ"
+                                                                Click="DeleteAnswer_Click"
+                                                                Style="{StaticResource IconButton}"
+                                                                Visibility="{Binding IsAssistant, Converter={StaticResource BoolToVis}}"/>
+                                                    </StackPanel>
                                                 </Grid>
                                                 <TextBlock Text="{Binding Content}"
                                                            TextWrapping="Wrap"

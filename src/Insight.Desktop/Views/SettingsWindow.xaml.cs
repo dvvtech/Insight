@@ -1,12 +1,15 @@
 using System.IO;
 using System.Windows;
 using Insight.Desktop.Models;
+using Insight.Desktop.Services;
 using Microsoft.Win32;
 
 namespace Insight.Desktop.Views;
 
 public partial class SettingsWindow : Window
 {
+    private bool _isImportingCookies;
+
     public SettingsWindow(AppSettings settings)
     {
         InitializeComponent();
@@ -94,6 +97,66 @@ public partial class SettingsWindow : Window
 
         if (dialog.ShowDialog(this) == true)
             CookiesFileTextBox.Text = dialog.FileName;
+    }
+
+    private async void ImportCookies_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isImportingCookies)
+            return;
+
+        var source = CookieYandexRadio.IsChecked == true ? BrowserCookieSource.Yandex
+            : CookieChromeRadio.IsChecked == true ? BrowserCookieSource.Chrome
+            : CookieEdgeRadio.IsChecked == true ? BrowserCookieSource.Edge
+            : CookieFirefoxRadio.IsChecked == true ? BrowserCookieSource.Firefox
+            : CookieOperaRadio.IsChecked == true ? BrowserCookieSource.Opera
+            : BrowserCookieSource.Brave;
+
+        var dataDirectory = DataDirectoryTextBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(dataDirectory))
+            dataDirectory = AppSettings.DefaultDataDirectory;
+
+        try
+        {
+            dataDirectory = Path.GetFullPath(dataDirectory);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Некорректный путь каталога данных: {ex.Message}", "Импорт cookies",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var targetFile = Path.Combine(dataDirectory, "cookies.txt");
+
+        _isImportingCookies = true;
+        ImportCookiesButton.IsEnabled = false;
+        ImportCookiesStatusText.Text = "Импорт cookies...";
+
+        try
+        {
+            var count = await Task.Run(() => BrowserCookieImporter.Import(source, targetFile));
+            CookiesFileTextBox.Text = targetFile;
+            ImportCookiesStatusText.Text = $"Импортировано cookies: {count}";
+            MessageBox.Show(this,
+                $"Импортировано cookies: {count}.\nФайл: {targetFile}\n\nНажмите «Сохранить», чтобы применить настройки.",
+                "Импорт cookies",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            ImportCookiesStatusText.Text = "Ошибка импорта";
+            MessageBox.Show(this,
+                $"Не удалось импортировать cookies: {ex.Message}",
+                "Импорт cookies",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _isImportingCookies = false;
+            ImportCookiesButton.IsEnabled = true;
+        }
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)

@@ -432,9 +432,46 @@ public partial class MainWindow : Window
             Role = "user",
             Content = question
         });
-        conversation.IsAnswering = true;
         SaveConversation(conversation);
         ScrollChatToEnd();
+
+        await RunAskAsync(conversation);
+    }
+
+    private async void ResendQuestion_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: DialogMessage message } || !message.IsUser)
+            return;
+
+        var conversation = _selectedConversation;
+        if (conversation == null || !conversation.HasTranscript || conversation.IsAnswering)
+            return;
+
+        if (_activeDownloads.ContainsKey(conversation.Id))
+        {
+            MessageBox.Show(this, "Для этой беседы уже выполняется обработка. Дождитесь завершения.", "Insight",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var index = conversation.Messages.IndexOf(message);
+        if (index < 0)
+            return;
+
+        // Убираем старый ответ и последующие сообщения — вопрос снова становится последним
+        while (conversation.Messages.Count > index + 1)
+            conversation.Messages.RemoveAt(conversation.Messages.Count - 1);
+
+        conversation.AppendLog("Повторная отправка вопроса...");
+        SaveConversation(conversation);
+        ScrollChatToEnd();
+
+        await RunAskAsync(conversation);
+    }
+
+    private async Task RunAskAsync(Conversation conversation)
+    {
+        conversation.IsAnswering = true;
 
         var cts = new CancellationTokenSource();
         _activeDownloads[conversation.Id] = cts;
@@ -522,9 +559,29 @@ public partial class MainWindow : Window
     {
         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
         {
-            if (ChatList.Items.Count > 0)
+            // Прокручиваем именно ScrollViewer вниз (важно для длинных ответов)
+            var scrollViewer = FindVisualChild<ScrollViewer>(ChatList);
+            if (scrollViewer != null)
+                scrollViewer.ScrollToEnd();
+            else if (ChatList.Items.Count > 0)
                 ChatList.ScrollIntoView(ChatList.Items[ChatList.Items.Count - 1]);
         }));
+    }
+
+    private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        var count = System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent);
+        for (var i = 0; i < count; i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is T typed)
+                return typed;
+
+            var descendant = FindVisualChild<T>(child);
+            if (descendant != null)
+                return descendant;
+        }
+        return null;
     }
 
     private async void Transcribe_Click(object sender, RoutedEventArgs e)

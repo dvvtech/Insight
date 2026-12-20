@@ -146,6 +146,31 @@
                     <Button Grid.Column="1" Content="Обзор..." Click="BrowseCookies_Click"
                             Style="{StaticResource SecondaryButton}" Margin="8,0,0,0"/>
                 </Grid>
+
+                <!-- Импорт cookies из браузера -->
+                <TextBlock Text="Импорт cookies из браузера" FontWeight="SemiBold" Margin="0,16,0,4"/>
+                <TextBlock Text="Экспортирует cookies YouTube/Google из выбранного браузера в cookies.txt. Войдите в YouTube в этом браузере перед импортом."
+                           Foreground="{DynamicResource TextMuted}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                <WrapPanel Margin="0,0,0,8">
+                    <RadioButton x:Name="CookieYandexRadio" GroupName="CookieBrowser" Content="Yandex Browser"
+                                 IsChecked="True" Foreground="{DynamicResource TextPrimary}" Margin="0,0,18,4"/>
+                    <RadioButton x:Name="CookieChromeRadio" GroupName="CookieBrowser" Content="Google Chrome"
+                                 Foreground="{DynamicResource TextPrimary}" Margin="0,0,18,4"/>
+                    <RadioButton x:Name="CookieEdgeRadio" GroupName="CookieBrowser" Content="Microsoft Edge"
+                                 Foreground="{DynamicResource TextPrimary}" Margin="0,0,18,4"/>
+                    <RadioButton x:Name="CookieFirefoxRadio" GroupName="CookieBrowser" Content="Firefox"
+                                 Foreground="{DynamicResource TextPrimary}" Margin="0,0,18,4"/>
+                    <RadioButton x:Name="CookieOperaRadio" GroupName="CookieBrowser" Content="Opera"
+                                 Foreground="{DynamicResource TextPrimary}" Margin="0,0,18,4"/>
+                    <RadioButton x:Name="CookieBraveRadio" GroupName="CookieBrowser" Content="Brave"
+                                 Foreground="{DynamicResource TextPrimary}" Margin="0,0,18,4"/>
+                </WrapPanel>
+                <StackPanel Orientation="Horizontal">
+                    <Button x:Name="ImportCookiesButton" Content="Импортировать cookies"
+                            Click="ImportCookies_Click" Style="{StaticResource SecondaryButton}"/>
+                    <TextBlock x:Name="ImportCookiesStatusText" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextMuted}" FontSize="12" Margin="10,0,0,0"/>
+                </StackPanel>
             </StackPanel>
         </ScrollViewer>
 
