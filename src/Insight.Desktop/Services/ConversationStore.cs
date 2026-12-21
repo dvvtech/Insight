@@ -78,12 +78,20 @@ public sealed class ConversationStore
     }
 
     public Conversation Create(string url)
+        => Create(url, ConversationSourceType.Url);
+
+    public Conversation Create(string source, ConversationSourceType sourceType)
     {
+        var title = sourceType == ConversationSourceType.LocalFile
+            ? Path.GetFileNameWithoutExtension(source)
+            : source;
+
         var conversation = new Conversation
         {
             Id = Guid.NewGuid().ToString(),
-            Url = url,
-            Title = url,
+            Url = source,
+            SourceType = sourceType,
+            Title = string.IsNullOrWhiteSpace(title) ? source : title,
             CreatedAt = DateTime.UtcNow,
             Status = ConversationStatus.New
         };

@@ -26,7 +26,16 @@ public sealed class Conversation : INotifyPropertyChanged
     private bool _isAnswering;
 
     public string Id { get; set; } = Guid.NewGuid().ToString();
+
+    /// <summary>Для URL — ссылка на видео/аудио, для локального файла — путь к исходному файлу.</summary>
     public string Url { get; set; } = string.Empty;
+
+    /// <summary>Откуда взята беседа: ссылка или локальный файл.</summary>
+    public ConversationSourceType SourceType { get; set; } = ConversationSourceType.Url;
+
+    [JsonIgnore]
+    public bool IsLocalFile => SourceType == ConversationSourceType.LocalFile;
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     /// <summary>История вопросов и ответов по этой беседе.</summary>

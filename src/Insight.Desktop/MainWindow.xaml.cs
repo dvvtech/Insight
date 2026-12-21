@@ -8,6 +8,7 @@ using System.Windows.Threading;
 using Insight.Desktop.Models;
 using Insight.Desktop.Services;
 using Insight.Desktop.Views;
+using Microsoft.Win32;
 
 namespace Insight.Desktop;
 
@@ -80,14 +81,57 @@ public partial class MainWindow : Window
         WelcomePanel.Visibility = Visibility.Collapsed;
         AddPanel.Visibility = Visibility.Visible;
 
+        SourceUrlRadio.IsChecked = true;
         UrlTextBox.Text = string.Empty;
+        LocalFileTextBox.Text = string.Empty;
         AddErrorText.Visibility = Visibility.Collapsed;
+        UpdateAddSourceVisibility();
         UrlTextBox.Focus();
     }
 
     private void CancelAdd_Click(object sender, RoutedEventArgs e)
     {
         ShowWelcome();
+    }
+
+    private void AddSource_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded)
+            return;
+
+        UpdateAddSourceVisibility();
+    }
+
+    private void UpdateAddSourceVisibility()
+    {
+        var useFile = SourceFileRadio.IsChecked == true;
+        UrlTextBox.Visibility = useFile ? Visibility.Collapsed : Visibility.Visible;
+        LocalFilePanel.Visibility = useFile ? Visibility.Visible : Visibility.Collapsed;
+        AddErrorText.Visibility = Visibility.Collapsed;
+
+        if (!useFile)
+            UrlTextBox.Focus();
+    }
+
+    private void BrowseLocalFile_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Выберите аудио или видео файл",
+            Filter =
+                "Аудио и видео|*.mp3;*.wav;*.m4a;*.aac;*.ogg;*.oga;*.flac;*.opus;*.wma;*.mp4;*.mkv;*.webm;*.mov;*.avi;*.m4v;*.ts;*.3gp;*.mpg;*.mpeg|" +
+                "Аудио|*.mp3;*.wav;*.m4a;*.aac;*.ogg;*.flac;*.opus;*.wma|" +
+                "Видео|*.mp4;*.mkv;*.webm;*.mov;*.avi;*.m4v;*.ts;*.3gp;*.mpg;*.mpeg|" +
+                "Все файлы|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+
+        if (dialog.ShowDialog(this) == true)
+        {
+            LocalFileTextBox.Text = dialog.FileName;
+            AddErrorText.Visibility = Visibility.Collapsed;
+        }
     }
 
     private void UrlTextBox_KeyDown(object sender, KeyEventArgs e)
@@ -101,24 +145,41 @@ public partial class MainWindow : Window
 
     private async void Continue_Click(object sender, RoutedEventArgs e)
     {
-        var url = UrlTextBox.Text.Trim();
-        if (!IsValidUrl(url))
-        {
-            AddErrorText.Text = "Введите корректную ссылку, начинающуюся с http:// или https://";
-            AddErrorText.Visibility = Visibility.Visible;
-            return;
-        }
+        Conversation conversation;
 
-        if (_ytDlp == null)
+        if (SourceFileRadio.IsChecked == true)
         {
-            AddErrorText.Text = "yt-dlp.exe не найден.";
-            AddErrorText.Visibility = Visibility.Visible;
-            return;
+            var filePath = LocalFileTextBox.Text.Trim();
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            {
+                AddErrorText.Text = "Выберите существующий локальный аудио- или видеофайл";
+                AddErrorText.Visibility = Visibility.Visible;
+                return;
+            }
+
+            conversation = _store.Create(filePath, ConversationSourceType.LocalFile);
+        }
+        else
+        {
+            var url = UrlTextBox.Text.Trim();
+            if (!IsValidUrl(url))
+            {
+                AddErrorText.Text = "Введите корректную ссылку, начинающуюся с http:// или https://";
+                AddErrorText.Visibility = Visibility.Visible;
+                return;
+            }
+
+            if (_ytDlp == null)
+            {
+                AddErrorText.Text = "yt-dlp.exe не найден.";
+                AddErrorText.Visibility = Visibility.Visible;
+                return;
+            }
+
+            conversation = _store.Create(url);
         }
 
         AddErrorText.Visibility = Visibility.Collapsed;
-
-        var conversation = _store.Create(url);
         _conversations.Insert(0, conversation);
 
         AddPanel.Visibility = Visibility.Collapsed;
@@ -128,7 +189,9 @@ public partial class MainWindow : Window
         ConversationsList.SelectedItem = conversation;
         _selectedConversation = conversation;
 
-        var task = StartDownloadAsync(conversation);
+        var task = conversation.IsLocalFile
+            ? StartLocalFileAsync(conversation)
+            : StartDownloadAsync(conversation);
         _downloadTasks[conversation.Id] = task;
         try
         {
@@ -147,7 +210,68 @@ public partial class MainWindow : Window
             && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
     }
 
-    // ---------- Скачивание + транскрибация ----------
+    // ---------- Локальный файл / скачивание + транскрибация ----------
+
+    private async Task StartLocalFileAsync(Conversation conversation)
+    {
+        var cts = new CancellationTokenSource();
+        _activeDownloads[conversation.Id] = cts;
+
+        conversation.Status = ConversationStatus.Downloading;
+        conversation.Progress = 5;
+        conversation.StatusMessage = "Подготовка локального файла...";
+        conversation.ErrorMessage = null;
+        conversation.LogText = string.Empty;
+        conversation.Transcript = null;
+        conversation.Summary = null;
+        conversation.Messages.Clear();
+        conversation.AudioFileName = null;
+        conversation.NotifyAudioStateChanged();
+        conversation.AppendLog("--- Локальный файл ---");
+        conversation.AppendLog("Файл: " + conversation.Url);
+        conversation.AppendLog("Извлечение аудио в mp3 (ffmpeg)...");
+        SaveConversation(conversation);
+
+        try
+        {
+            var audioPath = await LocalMediaConverter.ConvertToMp3Async(
+                conversation.Url,
+                conversation.ConversationDirectory,
+                cts.Token);
+
+            conversation.AudioFileName = Path.GetFileName(audioPath);
+            conversation.Progress = 100;
+            conversation.Status = ConversationStatus.Downloaded;
+            conversation.StatusMessage = "Аудио подготовлено. Запускаю транскрибацию...";
+            conversation.AppendLog("Аудио подготовлено.");
+            conversation.NotifyAudioStateChanged();
+            SaveConversation(conversation);
+
+            await RunTranscriptionAsync(conversation, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            conversation.Status = ConversationStatus.Error;
+            conversation.StatusMessage = "Обработка локального файла отменена";
+            conversation.ErrorMessage = conversation.StatusMessage;
+            conversation.AppendLog("Обработка локального файла отменена.");
+            SaveConversation(conversation);
+        }
+        catch (Exception ex)
+        {
+            conversation.Status = ConversationStatus.Error;
+            conversation.Progress = 0;
+            conversation.ErrorMessage = ex.Message;
+            conversation.StatusMessage = "Не удалось обработать локальный файл: " + ex.Message;
+            conversation.AppendLog("ОШИБКА: " + ex.Message);
+            SaveConversation(conversation);
+        }
+        finally
+        {
+            _activeDownloads.Remove(conversation.Id);
+            cts.Dispose();
+        }
+    }
 
     private async Task StartDownloadAsync(Conversation conversation)
     {
